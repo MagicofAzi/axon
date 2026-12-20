@@ -143,7 +143,7 @@ final class NativeLab {
         }
     }
 
-    private static Snapshot parse(byte[] bytes, int size) {
+    static Snapshot parse(byte[] bytes, int size) {
         if (size < 3 || size > bytes.length || u(bytes[0]) > 1 || u(bytes[1]) > 32 || u(bytes[2]) > 32) return null;
         List<Row> rows = new ArrayList<>();
         Set<Integer> ids = new HashSet<>();

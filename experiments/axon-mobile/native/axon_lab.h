@@ -46,4 +46,15 @@ int32_t axon_peer_snapshot(const AxonPeerHandle *handle, uint8_t *out, size_t ca
 int32_t axon_nearby_identity(const uint8_t *path, size_t len, uint8_t *out);
 AxonPeerHandle *axon_nearby_open(const uint8_t *path, size_t len, const uint8_t *peer, uint32_t local, uint32_t remote, uint8_t prefix);
 int32_t axon_nearby_history(const uint8_t *path, size_t len, const uint8_t *peer, uint8_t *out, size_t cap);
+// One serial owner per GATT connection. Default ATT payload: exactly up to 20 bytes.
+typedef struct AxonBlePort AxonBlePort;
+AxonBlePort *axon_ble_open(const uint8_t *path, size_t len, const uint8_t *verified_pin_or_null);
+void axon_ble_close(AxonBlePort *p);
+int32_t axon_ble_ingest(AxonBlePort *p, const uint8_t *chunk, size_t n);
+int32_t axon_ble_take(AxonBlePort *p, uint8_t *chunk, size_t cap);
+int32_t axon_ble_auth(AxonBlePort *p, uint8_t accept);
+int32_t axon_ble_phase(AxonBlePort *p, uint8_t *remote16_or_null);
+int32_t axon_ble_snapshot(AxonBlePort *p, uint8_t *out, size_t cap);
+int32_t axon_ble_send(AxonBlePort *p, const uint8_t *text, size_t len, uint8_t retry_id);
+int32_t axon_ble_result(AxonBlePort *p);
 #endif

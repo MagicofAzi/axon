@@ -2,6 +2,18 @@
 
 Axon is a two-device messenger built on PRNS, the Rust implementation of Reticulum. **Received by peer** means the other app saved the message. The recipient may still be away.
 
+## Axon Bluetooth · Discover and chat with Wi-Fi off
+
+Keep both apps open. On the iPhone, tap **Make discoverable**. On Android, tap **Find devices** and open the nearby device. Compare each peer code against the other screen’s own code. When both match, tap **Connect** on both screens. Android can also take the discoverable role for a two-Android demo.
+
+| Bluetooth scan | Code check | Android sending | Android replying |
+| --- | --- | --- | --- |
+| <img src="docs/bluetooth/discovery.png" alt="Axon discovers a nearby Bluetooth service" width="190"> | <img src="docs/bluetooth/confirm.png" alt="Compare device codes before connecting" width="190"> | <img src="docs/bluetooth/central.png" alt="Conversation on the scanning Android device" width="190"> | <img src="docs/bluetooth/peripheral.png" alt="The same conversation on the advertising Android device" width="190"> |
+
+Axon carries PRNS frames directly over Bluetooth LE GATT. The Android package requests only Bluetooth permissions. Discovery and messaging require no Wi-Fi, IP address, relay or prior system pairing. The app remembers one approved peer and pauses when backgrounded.
+
+These images show two Android emulators with virtual Wi-Fi off. The iOS 17+ device app passed development signing. Physical iPhone–Android discovery, reconnect and delivery still need a two-phone test. See the [Bluetooth build and test notes](experiments/axon-mobile/BLUETOOTH.md).
+
 ## Axon Nearby · Discover over Wi-Fi
 
 Open **Discover** on two devices on the same private Wi-Fi subnet. Each installation creates its own identity and advertises a service using Bonjour on iOS or Network Service Discovery on Android. Compare the short codes on the two screens and tap **Connect** on each. Once PRNS identifies the selected peer, open the online row to chat. **Forget connection** revokes local approval and hides the conversation until that peer is approved and verified again.
@@ -24,7 +36,7 @@ These captures show the same live conversation from both sides. The demo support
 
 An Indie Buildathon prototype built with Codex on Fireworks Nexus Auto. AI assistance contributed code, UI design, tests and documentation; a human should review this prototype before extending or distributing it.
 
-Axon pairs an iPhone Simulator and an ARM64 Android Emulator on one Mac. Discover marks the pinned device online after live PRNS announces and reciprocal link identification. The two apps have independent journals and app receipts, can retry an unconfirmed message with the same ID, and retain mixed conversation order and previews across restart. Local chat remains an on-device notebook.
+Axon Lab pairs an iPhone Simulator and an ARM64 Android Emulator on one Mac. Discover marks the pinned device online after live PRNS announces and reciprocal link identification. The two apps have independent journals and app receipts, can retry an unconfirmed message with the same ID, and retain mixed conversation order and previews across restart. Local chat remains an on-device notebook.
 
 **Upstream:** [PRNS](https://github.com/KenAKAFrosty/Prns), base `04ecaef60a90e9a12aea252a76ba329935828c6c`. The export includes a selected, unchanged upstream source subset and its license notices. The reduced workspace manifest is for this standalone demo, not a PRNS fork or a claim of upstream endorsement.
 
@@ -66,7 +78,7 @@ bash experiments/axon-mobile/checks/clean-smoke.sh
 Only the two `fetch` calls may use the network; build/test commands run locked
 and offline. The fetch is not run by the demo or test scripts.
 
-## Virtual devices
+## Axon Lab virtual devices
 
 Also have an installed iOS simulator runtime, an ARM64 Android emulator/runtime, the Rust stable `aarch64-linux-android` target, NDK `27.1.12297006`, Build Tools `37.0.0`, Android platform `android-37.0`, and an existing default Android debug keystore. Boot fresh dedicated targets and supply their exact IDs. Do not use a physical device. The script builds debug apps, installs only on those virtual targets, provisions a synthetic pair, adds a single `adb reverse` loopback port, and runs two-way messaging, restart, reconnect, and withheld-receipt retry checks. It never resets target data. The test drives normal app actions with debug launch flags; it does not simulate gestures.
 
@@ -90,4 +102,4 @@ withheld Android app receipt left iOS message ID 2 unconfirmed. After iOS
 restart, retry confirmed that same ID without a second Android inbox row.
 The Android composer also sent a real message to iOS via touch and typing.
 
-The Lab device names are configured labels. Nearby uses matching public identity codes to distinguish devices. Neither prototype has been validated for background delivery, production security, power-loss durability or interoperability with an independent Reticulum client. The model is exhaustive only within its finite assumptions.
+The Lab device names are configured labels. Nearby and Bluetooth show short public identity codes to distinguish devices. These prototypes have yet to be validated for background delivery, production security, power-loss durability or interoperability with an independent Reticulum client. The receipt model is exhaustive only within its finite assumptions.

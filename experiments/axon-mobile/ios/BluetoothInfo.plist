@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>AxonBluetooth</string>
+<key>CFBundleDisplayName</key><string>Axon Bluetooth</string>
+<key>CFBundleIdentifier</key><string>dev.axon.bluetooth</string>
+<key>CFBundleExecutable</key><string>AxonBluetooth</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>MinimumOSVersion</key><string>17.0</string>
+<key>UISupportedInterfaceOrientations</key><array>
+    <string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>
+</array>
+<key>UISupportedInterfaceOrientations~ipad</key><array>
+    <string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>
+</array>
+<key>UILaunchScreen</key><dict/>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Axon uses Bluetooth to find and message a nearby device you approve. Wi-Fi is not used.</string>
+</dict></plist>

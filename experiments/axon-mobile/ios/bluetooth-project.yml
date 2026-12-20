@@ -1,0 +1,32 @@
+name: AxonBluetooth
+options:
+  deploymentTarget:
+    iOS: '17.0'
+targets:
+  AxonBluetooth:
+    type: application
+    platform: iOS
+    sources:
+      - path: AxonLabApp.swift
+      - path: MessengerViews.swift
+      - path: NativeLab.swift
+      - path: Bluetooth.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.axon.bluetooth
+        PRODUCT_NAME: AxonBluetooth
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_FILE: BluetoothInfo.plist
+        SWIFT_VERSION: '5.0'
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: '$(inherited) AXON_BLUETOOTH'
+        SWIFT_OBJC_BRIDGING_HEADER: '../native/axon_lab.h'
+        CODE_SIGN_STYLE: Automatic
+        OTHER_LDFLAGS: '$(inherited) "$(AXON_RUST_LIB)"'
+    preBuildScripts:
+      - name: Check offline Rust archive
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ -z "${AXON_RUST_LIB:-}" ] || [ ! -f "$AXON_RUST_LIB" ]; then
+            echo 'error: Build the locked offline Rust archive first; set AXON_RUST_LIB to its platform-specific absolute file path.' >&2
+            exit 1
+          fi

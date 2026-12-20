@@ -387,7 +387,13 @@ struct PendingWait {
     reply: blocking::SyncSender<Result<PeerReply, PeerError>>,
 }
 
+enum WorkerRole {
+    Ip(PeerRole),
+    Bluetooth(crate::ble::BleInterface),
+}
+
 enum RoleState {
+    Bluetooth(AttachedInterface),
     Server {
         retired_peers: Vec<InterfaceId>,
     },
@@ -447,6 +453,16 @@ impl PeerRuntime {
     fn sync_interface(&mut self) {
         let interfaces = self.node.interfaces();
         match &mut self.role {
+            RoleState::Bluetooth(attached) => {
+                if self.desired_online {
+                    self.active_interface = Some(attached.id());
+                    self.was_online = true;
+                } else {
+                    self.active_interface = None;
+                    self.was_online = false;
+                    self.reset_link_state();
+                }
+            }
             RoleState::Client {
                 target,
                 client,
@@ -585,16 +601,24 @@ impl PeerRuntime {
         }
     }
 
+    fn medium_ms(&self, ordinary: u64, bluetooth: u64) -> u64 {
+        if matches!(self.role, RoleState::Bluetooth(_)) {
+            bluetooth
+        } else {
+            ordinary
+        }
+    }
+
     async fn probe_ready(&self, link: LinkId) -> bool {
         matches!(
             tokio::time::timeout(
-                Duration::from_millis(300),
+                Duration::from_millis(self.medium_ms(300, 3300)),
                 self.node.request_with_options(
                     link,
                     RequestEndpointId::of(READY_PATH),
                     b"?",
                     RequestOptions {
-                        response_timeout: RequestResponseTimeout::Exact(DurationMillis(250)),
+                        response_timeout: RequestResponseTimeout::Exact(DurationMillis(self.medium_ms(250, 3000))),
                         maximum_response_bytes: ByteLimit::Maximum(2),
                     },
                 ),
@@ -606,7 +630,7 @@ impl PeerRuntime {
 
     async fn establish_outbound(&mut self) {
         let Ok(Ok(link)) = tokio::time::timeout(
-            Duration::from_millis(800),
+            Duration::from_millis(self.medium_ms(800, 6500)),
             self.node.establish_link(self.remote_destination),
         )
         .await
@@ -615,7 +639,7 @@ impl PeerRuntime {
             return;
         };
         let Ok(Ok(())) = tokio::time::timeout(
-            Duration::from_millis(500),
+            Duration::from_millis(self.medium_ms(500, 3500)),
             self.node.identify(link, self.local_identity),
         )
         .await
@@ -658,7 +682,7 @@ impl PeerRuntime {
         {
             let should_announce = self
                 .last_announce
-                .is_none_or(|t| t.elapsed() >= Duration::from_millis(200));
+                .is_none_or(|t| t.elapsed() >= Duration::from_millis(self.medium_ms(200, 1300)));
             if should_announce {
                 let _ = self.node.issue(PrnsCommand::AnnounceNow(AnnounceNow {
                     destination: self.local_destination,
@@ -788,13 +812,15 @@ impl PeerRuntime {
         frame: Vec<u8>,
     ) -> Result<SendOutcome, PeerError> {
         let response = tokio::time::timeout(
-            Duration::from_millis(1400),
+            Duration::from_millis(self.medium_ms(1400, 9500)),
             self.node.request_with_options(
                 link,
                 RequestEndpointId::of(CHAT_PATH),
                 &frame,
                 RequestOptions {
-                    response_timeout: RequestResponseTimeout::Exact(DurationMillis(750)),
+                    response_timeout: RequestResponseTimeout::Exact(DurationMillis(
+                        self.medium_ms(750, 8500),
+                    )),
                     maximum_response_bytes: ByteLimit::Maximum(2),
                 },
             ),
@@ -873,7 +899,7 @@ impl PeerRuntime {
                 self.reset_link_state();
                 Ok(())
             }
-            RoleState::Server { .. } => Err(PeerError::Invalid),
+            RoleState::Server { .. } | RoleState::Bluetooth(_) => Err(PeerError::Invalid),
         }
     }
 }
@@ -955,8 +981,28 @@ impl PeerHandle {
     }
 
     pub(crate) fn spawn_journal(
-        mut journal: Journal,
+        journal: Journal,
         role: PeerRole,
+        on_commit: CommitHook,
+    ) -> Result<(Self, PeerStarted), PeerError> {
+        Self::spawn_worker(journal, WorkerRole::Ip(role), on_commit)
+    }
+
+    pub(crate) fn spawn_bluetooth(
+        journal: Journal,
+        interface: crate::ble::BleInterface,
+    ) -> Result<Self, PeerError> {
+        Self::spawn_worker(
+            journal,
+            WorkerRole::Bluetooth(interface),
+            Arc::new(|_, _, _| {}),
+        )
+        .map(|(peer, _)| peer)
+    }
+
+    fn spawn_worker(
+        mut journal: Journal,
+        role: WorkerRole,
         on_commit: CommitHook,
     ) -> Result<(Self, PeerStarted), PeerError> {
         journal.state.ensure_timeline();
@@ -1009,17 +1055,26 @@ impl PeerHandle {
         ))
     }
 
-    pub fn call(&self, command: PeerCommand, timeout: Duration) -> Result<PeerReply, PeerError> {
+    pub(crate) fn submit(
+        &self,
+        command: PeerCommand,
+    ) -> Result<blocking::Receiver<Result<PeerReply, PeerError>>, PeerError> {
         let (tx, rx) = blocking::sync_channel(1);
         self.requests
             .as_ref()
             .ok_or(PeerError::Internal)?
             .try_send((command, tx))
             .map_err(|_| PeerError::Internal)?;
-        rx.recv_timeout(timeout).map_err(|err| match err {
-            blocking::RecvTimeoutError::Timeout => PeerError::Deadline,
-            blocking::RecvTimeoutError::Disconnected => PeerError::Internal,
-        })?
+        Ok(rx)
+    }
+
+    pub fn call(&self, command: PeerCommand, timeout: Duration) -> Result<PeerReply, PeerError> {
+        self.submit(command)?
+            .recv_timeout(timeout)
+            .map_err(|err| match err {
+                blocking::RecvTimeoutError::Timeout => PeerError::Deadline,
+                blocking::RecvTimeoutError::Disconnected => PeerError::Internal,
+            })?
     }
 
     pub fn shutdown(mut self) {
@@ -1061,7 +1116,7 @@ async fn run_worker(
     local_identity: IdentityHash,
     remote_identity: IdentityHash,
     remote_destination: DestinationHash,
-    role: PeerRole,
+    role: WorkerRole,
     on_commit: CommitHook,
 ) {
     let recv_fault = Arc::new(AtomicU16::new(0));
@@ -1081,7 +1136,12 @@ async fn run_worker(
     };
 
     let (server_supervisor, bound_addr, role_state) = match role {
-        PeerRole::Server(addr) => match bind_peer_server(addr).await {
+        WorkerRole::Bluetooth(interface) => (
+            None,
+            SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)),
+            RoleState::Bluetooth(node.add_interface(interface)),
+        ),
+        WorkerRole::Ip(PeerRole::Server(addr)) => match bind_peer_server(addr).await {
             Ok(server) => match server.local_addr() {
                 Ok(bound) => {
                     let sup = node.supervise(server);
@@ -1103,7 +1163,7 @@ async fn run_worker(
                 return;
             }
         },
-        PeerRole::Client(target) => (
+        WorkerRole::Ip(PeerRole::Client(target)) => (
             None,
             target,
             RoleState::Client {

@@ -104,7 +104,7 @@ else:
     sys.exit('No test executable reported')
 PY
 )
-    bounded_run "$exe" --test-threads=1 --nocapture
+    AXON_TEST_TIMEOUT=32 bounded_run "$exe" --test-threads=1 --nocapture
     cargo_apple "$mac_sdk" build --locked --offline --target aarch64-apple-darwin \
         --manifest-path "$manifest" --lib
     out="$cache/mobile-output/host-checks"
@@ -183,7 +183,12 @@ ios|ios-device)
         --manifest-path "$manifest" -e normal,build > "$cache/ios-tree.txt"
     out="$cache/mobile-output/AxonLab.app"
     swift_flags=()
-    if [[ "$1" == ios-device || "${AXON_NEARBY:-0}" == 1 ]]; then
+    if [[ "${AXON_BLUETOOTH:-0}" == 1 ]]; then
+        app=AxonBluetooth
+        platform=simulator; if [[ "$1" == ios-device ]]; then platform=iphoneos; fi
+        out="$cache/mobile-output/bluetooth-$platform/$app.app"
+        swift_flags+=(-D AXON_BLUETOOTH)
+    elif [[ "$1" == ios-device || "${AXON_NEARBY:-0}" == 1 ]]; then
         app=AxonNearby
         platform=simulator; if [[ "$1" == ios-device ]]; then platform=iphoneos; fi
         out="$cache/mobile-output/nearby-$platform/$app.app"
@@ -198,8 +203,9 @@ ios|ios-device)
     cargo_apple "$ios_sdk" build --locked --offline --target "$target" \
         --manifest-path "$manifest" --lib ${cargo_flags[@]+"${cargo_flags[@]}"}
     mkdir -p "$out"
-    if [[ "$app" == AxonNearby ]]; then
-        cp "$src/ios/NearbyInfo.plist" "$out/Info.plist"
+    if [[ "$app" != AxonLab ]]; then
+        info=NearbyInfo.plist; if [[ "$app" == AxonBluetooth ]]; then info=BluetoothInfo.plist; fi
+        cp "$src/ios/$info" "$out/Info.plist"
         /usr/libexec/PlistBuddy -c 'Add :UIDeviceFamily array' -c 'Add :UIDeviceFamily:0 integer 1' \
             -c 'Add :UIDeviceFamily:1 integer 2' "$out/Info.plist"
         /usr/libexec/PlistBuddy -c 'Add :CFBundleSupportedPlatforms array' "$out/Info.plist"
@@ -210,7 +216,7 @@ ios|ios-device)
     /usr/bin/env -i HOME="$cache/home" PATH="$xt:/usr/bin:/bin" TMPDIR="$cache/tmp" SDKROOT="$ios_sdk" \
         /usr/bin/sandbox-exec -f "$build_profile" "$xt/swiftc" -target "$swift_target" \
         -sdk "$ios_sdk" ${swift_flags[@]+"${swift_flags[@]}"} -module-cache-path "$cache/ios-module-cache" -module-name AxonLab \
-        -import-objc-header "$src/native/axon_lab.h" "$src/ios/NativeLab.swift" "$src/ios/AxonLabApp.swift" "$src/ios/MessengerViews.swift" "$src/ios/Nearby.swift" \
+        -import-objc-header "$src/native/axon_lab.h" "$src/ios/NativeLab.swift" "$src/ios/AxonLabApp.swift" "$src/ios/MessengerViews.swift" "$src/ios/Nearby.swift" "$src/ios/Bluetooth.swift" \
         "$cache/target/$target/debug/libaxon_mobile_lab.a" -o "$out/$app"
     /usr/bin/plutil -lint "$out/Info.plist"
     /usr/bin/file "$out/$app"
@@ -240,11 +246,12 @@ android)
     run_build "$ndk/bin/llvm-nm" -D --defined-only "$out/apk/lib/arm64-v8a/libaxon_lab.so" \
         | /usr/bin/grep Java_dev_axon_lab_NativeLab_snapshotSession
     run_build "$jdk/bin/javac" --release 8 -classpath "$android_jar" -d "$out/classes" \
-        "$src/android/src/dev/axon/lab/NativeLab.java" "$src/android/src/dev/axon/lab/AxonArt.java" "$src/android/src/dev/axon/lab/MainActivity.java" "$src/android/src/dev/axon/lab/NearbyActivity.java"
+        "$src/android/src/dev/axon/lab/NativeLab.java" "$src/android/src/dev/axon/lab/AxonArt.java" "$src/android/src/dev/axon/lab/MainActivity.java" "$src/android/src/dev/axon/lab/NearbyActivity.java" "$src/android/src/dev/axon/lab/BleNative.java" "$src/android/src/dev/axon/lab/BluetoothActivity.java"
     run_build "$bt/d8" --min-api 24 --lib "$android_jar" --output "$out/apk" \
         "$out/classes/dev/axon/lab/"*.class
     manifest_file="$src/android/AndroidManifest.xml"
     if [[ "${AXON_NEARBY:-0}" == 1 ]]; then manifest_file="$src/android/NearbyManifest.xml"; fi
+    if [[ "${AXON_BLUETOOTH:-0}" == 1 ]]; then manifest_file="$src/android/BluetoothManifest.xml"; fi
     if [[ "${AXON_DEVICE_UI_TEST:-0}" == 1 ]]; then
         /usr/bin/sed 's/<application /<application android:debuggable="true" /' "$manifest_file" > "$out/debug-AndroidManifest.xml"
         manifest_file="$out/debug-AndroidManifest.xml"

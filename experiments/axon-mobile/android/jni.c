@@ -151,3 +151,43 @@ JNIEXPORT jint JNICALL Java_dev_axon_lab_NativeLab_nearbyHistory(
     if (n > 0) (*env)->SetByteArrayRegion(env, out, 0, n, (const jbyte *)packet);
     return n;
 }
+
+static AxonBlePort *ble(jlong p) { return (AxonBlePort *)(intptr_t)p; }
+static int take_bytes(JNIEnv *e, jbyteArray a, uint8_t *to, jsize max) {
+    if (a == NULL) return 0;
+    jsize n = (*e)->GetArrayLength(e,a);
+    if (n < 1 || n > max) return -1;
+    (*e)->GetByteArrayRegion(e,a,0,n,(jbyte *)to);
+    return (*e)->ExceptionCheck(e) ? -1 : n;
+}
+JNIEXPORT jlong JNICALL Java_dev_axon_lab_BleNative_open(JNIEnv *e,jclass c,jbyteArray path,jbyteArray saved) {
+    (void)c; uint8_t name[4096], pin[16];
+    int n=take_bytes(e,path,name,sizeof name), k=take_bytes(e,saved,pin,16);
+    if(n<1 || (saved!=NULL && k!=16)) return 0;
+    return (jlong)(intptr_t)axon_ble_open(name,(size_t)n,k==16?pin:NULL);
+}
+JNIEXPORT void JNICALL Java_dev_axon_lab_BleNative_close(JNIEnv *e,jclass c,jlong p) { (void)e;(void)c;axon_ble_close(ble(p)); }
+JNIEXPORT jint JNICALL Java_dev_axon_lab_BleNative_ingest(JNIEnv *e,jclass c,jlong p,jbyteArray chunk) {
+    (void)c;uint8_t bytes[20];int n=take_bytes(e,chunk,bytes,20);
+    return n>0?axon_ble_ingest(ble(p),bytes,(size_t)n):-1;
+}
+JNIEXPORT jint JNICALL Java_dev_axon_lab_BleNative_take(JNIEnv *e,jclass c,jlong p,jbyteArray chunk) {
+    (void)c; uint8_t bytes[20]; if(chunk==NULL||(*e)->GetArrayLength(e,chunk)<20)return -1;
+    int n=axon_ble_take(ble(p),bytes,sizeof bytes);
+    if(n>0)(*e)->SetByteArrayRegion(e,chunk,0,n,(jbyte *)bytes);
+    return n;
+}
+JNIEXPORT jint JNICALL Java_dev_axon_lab_BleNative_auth(JNIEnv *e,jclass c,jlong p,jboolean yes) { (void)e;(void)c;return axon_ble_auth(ble(p),yes?1:0); }
+JNIEXPORT jint JNICALL Java_dev_axon_lab_BleNative_phase(JNIEnv *e,jclass c,jlong p,jbyteArray remote) {
+    (void)c;uint8_t bytes[16];if(remote==NULL||(*e)->GetArrayLength(e,remote)!=16)return -1;
+    int n=axon_ble_phase(ble(p),bytes);if(p)(*e)->SetByteArrayRegion(e,remote,0,16,(jbyte *)bytes);return n;
+}
+JNIEXPORT jint JNICALL Java_dev_axon_lab_BleNative_snapshot(JNIEnv *e,jclass c,jlong p,jbyteArray out) {
+    (void)c;uint8_t bytes[AXON_SESSION_SNAPSHOT_CAP];if(out==NULL||(*e)->GetArrayLength(e,out)<AXON_SESSION_SNAPSHOT_CAP)return -1;
+    int n=axon_ble_snapshot(ble(p),bytes,sizeof bytes);if(n>0)(*e)->SetByteArrayRegion(e,out,0,n,(jbyte *)bytes);return n;
+}
+JNIEXPORT jint JNICALL Java_dev_axon_lab_BleNative_send(JNIEnv *e,jclass c,jlong p,jbyteArray in,jint retry) {
+    (void)c;uint8_t bytes[AXON_LAB_MAX_TEXT_BYTES];int n=take_bytes(e,in,bytes,sizeof bytes);
+    return n<0||retry<0||retry>32?-1:axon_ble_send(ble(p),n?bytes:NULL,(size_t)n,(uint8_t)retry);
+}
+JNIEXPORT jint JNICALL Java_dev_axon_lab_BleNative_result(JNIEnv *e,jclass c,jlong p) { (void)e;(void)c;return axon_ble_result(ble(p)); }
