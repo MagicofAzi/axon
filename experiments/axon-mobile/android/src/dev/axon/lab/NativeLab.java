@@ -33,6 +33,32 @@ final class NativeLab {
     private static native int commandPeer(long handle, int op, int id, byte[] input);
     private static native int snapshotPeer(long handle, byte[] output);
 
+    static native byte[] nearbyIdentity(byte[] path);
+    private static native int nearbyHistory(byte[] path, byte[] peer, byte[] out);
+    static Snapshot nearbyRead(byte[] path, byte[] peer) {
+        byte[] out = new byte[10563];
+        return parse(out, nearbyHistory(path, peer, out));
+    }
+    private static native long nearbyOpen(byte[] path, byte[] peer, int local, int remote, int prefix);
+
+    // Confined to the Nearby activity's worker. No static identity or fallback address.
+    static final class LanPeer implements AutoCloseable {
+        private long handle;
+        boolean open(byte[] path, byte[] pin, int local, int remote, int prefix) {
+            close();
+            handle = nearbyOpen(path, pin, local, remote, prefix);
+            return handle != 0;
+        }
+        Snapshot poll() {
+            if (handle == 0) return null;
+            byte[] bytes = new byte[10563];
+            return parse(bytes, snapshotPeer(handle, bytes));
+        }
+        int send(String text) { return handle == 0 ? -3 : commandPeer(handle, 3, 0, text.getBytes(StandardCharsets.UTF_8)); }
+        int retry(int id) { return handle == 0 ? -3 : commandPeer(handle, 4, id, null); }
+        @Override public void close() { if (handle != 0) closePeer(handle); handle = 0; }
+    }
+
     // One remote peer, separate from Local chat. Confined to the same owning worker.
     static final class Peer implements AutoCloseable {
         private final File directory;

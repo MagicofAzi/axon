@@ -1,4 +1,4 @@
-//! Single-peer PRNS loopback engine for separate synthetic OS peer processes.
+//! Single-peer PRNS engine; the public lab entry point is loopback-only.
 
 use crate::journal::{status_code, CommitPoint, Journal};
 use crate::peer_chat::{Admission, FRAME_LIMIT};
@@ -729,35 +729,12 @@ impl PeerRuntime {
 
     fn status(&self) -> Result<PeerStatus, PeerError> {
         let journal = self.journal.lock().map_err(|_| PeerError::Storage)?;
-        let mut outbox = Vec::with_capacity(journal.state.order.len());
-        for (index, _) in journal.state.order.iter().enumerate() {
-            let id = (index + 1) as u8;
-            let text = journal
-                .state
-                .outbox
-                .text(id)
-                .ok_or(PeerError::Internal)?
-                .to_vec();
-            let status = status_code(journal.state.outbox.status(id).ok_or(PeerError::Internal)?);
-            outbox.push(OutboxRow { id, status, text });
-        }
-        let inbox = journal
-            .state
-            .inbox
-            .entries()
-            .map(|(id, text)| InboxRow {
-                id,
-                text: text.to_vec(),
-            })
-            .collect();
-        Ok(PeerStatus {
-            online: self.is_fully_connected().is_some(),
-            outbound_link: self.outbound_link.map(|id| *id.as_bytes()),
-            inbound_link: self.inbound_link.map(|id| *id.as_bytes()),
-            inbox,
-            outbox,
-            timeline: journal.state.timeline.clone(),
-        })
+        journal_status(
+            &journal,
+            self.is_fully_connected().is_some(),
+            self.outbound_link.map(|id| *id.as_bytes()),
+            self.inbound_link.map(|id| *id.as_bytes()),
+        )
     }
 
     async fn send(&mut self, text: &str) -> Result<(u8, SendOutcome), PeerError> {
@@ -908,6 +885,43 @@ pub struct PeerStarted {
     pub remote_identity: [u8; 16],
 }
 
+pub(crate) fn journal_status(
+    journal: &Journal,
+    online: bool,
+    outbound_link: Option<[u8; 16]>,
+    inbound_link: Option<[u8; 16]>,
+) -> Result<PeerStatus, PeerError> {
+    let mut outbox = Vec::with_capacity(journal.state.order.len());
+    for (index, _) in journal.state.order.iter().enumerate() {
+        let id = (index + 1) as u8;
+        let text = journal
+            .state
+            .outbox
+            .text(id)
+            .ok_or(PeerError::Internal)?
+            .to_vec();
+        let status = status_code(journal.state.outbox.status(id).ok_or(PeerError::Internal)?);
+        outbox.push(OutboxRow { id, status, text });
+    }
+    let inbox = journal
+        .state
+        .inbox
+        .entries()
+        .map(|(id, text)| InboxRow {
+            id,
+            text: text.to_vec(),
+        })
+        .collect();
+    Ok(PeerStatus {
+        online,
+        outbound_link,
+        inbound_link,
+        inbox,
+        outbox,
+        timeline: journal.state.timeline.clone(),
+    })
+}
+
 type Request = (
     PeerCommand,
     blocking::SyncSender<Result<PeerReply, PeerError>>,
@@ -936,7 +950,15 @@ impl PeerHandle {
                 }
             }
         }
-        let mut journal = Journal::open_single(journal_dir).map_err(PeerError::from)?;
+        let journal = Journal::open_single(journal_dir).map_err(PeerError::from)?;
+        Self::spawn_journal(journal, role, on_commit)
+    }
+
+    pub(crate) fn spawn_journal(
+        mut journal: Journal,
+        role: PeerRole,
+        on_commit: CommitHook,
+    ) -> Result<(Self, PeerStarted), PeerError> {
         journal.state.ensure_timeline();
         let key = journal.key();
         let local_identity = journal.identity_hash();
@@ -1017,7 +1039,7 @@ impl Drop for PeerHandle {
     }
 }
 
-async fn bind_loopback_server(addr: SocketAddr) -> Result<TcpServer, PeerError> {
+async fn bind_peer_server(addr: SocketAddr) -> Result<TcpServer, PeerError> {
     for attempt in 0..20 {
         match TcpServer::bind(addr).await {
             Ok(server) => return Ok(server),
@@ -1059,7 +1081,7 @@ async fn run_worker(
     };
 
     let (server_supervisor, bound_addr, role_state) = match role {
-        PeerRole::Server(addr) => match bind_loopback_server(addr).await {
+        PeerRole::Server(addr) => match bind_peer_server(addr).await {
             Ok(server) => match server.local_addr() {
                 Ok(bound) => {
                     let sup = node.supervise(server);

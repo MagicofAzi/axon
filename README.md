@@ -1,6 +1,20 @@
 # Axon
 
-Axon is a two-device messenger built on the Rust implementation of Reticulum. Try **Discover** on both devices, open the paired phone, and send a short message. Watch the sender switch to **Received by peer** when the other app saves it.
+Axon is a two-device messenger built on PRNS, the Rust implementation of Reticulum. **Received by peer** means the other app saved the message. The recipient may still be away.
+
+## Axon Nearby · Discover over Wi-Fi
+
+Open **Discover** on two devices on the same private Wi-Fi subnet. Each installation creates its own identity and advertises a service using Bonjour on iOS or Network Service Discovery on Android. Compare the short codes on the two screens and tap **Connect** on each. Once PRNS identifies the selected peer, open the online row to chat. **Forget connection** revokes local approval and hides the conversation until that peer is approved and verified again.
+
+| Found on Wi-Fi | Connected | First device | Second device |
+| --- | --- | --- | --- |
+| <img src="docs/nearby/discover.png" alt="Nearby Android with a short code and Connect and Decline buttons" width="190"> | <img src="docs/nearby/online.png" alt="Verified device online" width="190"> | <img src="docs/nearby/chat-left.png" alt="Outgoing message and reply" width="190"> | <img src="docs/nearby/chat-right.png" alt="The same conversation on the peer" width="190"> |
+
+These are two independent Android emulators on shared virtual Wi-Fi. They found each other without a seeded peer, host relay or ADB tunnel. Tests covered decline, approval, chat, restart, forgetting and reapproval. The iPhone build passed development signing. Testing Bonjour and end-to-end delivery on physical phones is still pending. Nearby supports one approved peer at a time, foreground use and private IPv4 Wi-Fi. See [phone setup, checks and limits](experiments/axon-mobile/NEARBY.md).
+
+## Axon Lab · Preconfigured iPhone and Android demo
+
+The original demo runs separately under `dev.axon.lab`. Its private loopback setup lets an iPhone Simulator and an Android Emulator talk on one Mac.
 
 | iPhone · Discover | Android · Discover | iPhone · Conversation | Android · Conversation |
 | --- | --- | --- | --- |
@@ -76,8 +90,4 @@ withheld Android app receipt left iOS message ID 2 unconfirmed. After iOS
 restart, retry confirmed that same ID without a second Android inbox row.
 The Android composer also sent a real message to iOS via touch and typing.
 
-Device names are configured labels, not OS-reported hardware identity. This
-checks a pinned demo pair only: no general nearby scan, cloud relay, real-device
-claim, background delivery guarantee, production security or durability claim,
-independent Reticulum interoperability evidence, or formal proof of the full
-protocol. The model is exhaustive only within its finite assumptions.
+The Lab device names are configured labels. Nearby uses matching public identity codes to distinguish devices. Neither prototype has been validated for background delivery, production security, power-loss durability or interoperability with an independent Reticulum client. The model is exhaustive only within its finite assumptions.

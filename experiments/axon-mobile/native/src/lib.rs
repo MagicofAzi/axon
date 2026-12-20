@@ -309,6 +309,7 @@ mod peer_chat_prns;
 pub mod peer_node;
 
 mod journal;
+mod nearby;
 mod session;
 
 mod mobile_peer;

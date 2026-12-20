@@ -53,7 +53,7 @@ cargo_apple() {
         SDKROOT="$sdk" RUSTC="$apple/rustc" RUSTUP_TOOLCHAIN=1.97.1 CARGO_HOME="$cache/cargo" \
         CARGO_TARGET_DIR="$cache/target" CARGO_NET_OFFLINE=true \
         CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$xt/clang" \
-        CARGO_TARGET_AARCH64_APPLE_IOS_SIM_LINKER="$xt/clang" \
+        CARGO_TARGET_AARCH64_APPLE_IOS_SIM_LINKER="$xt/clang" CARGO_TARGET_AARCH64_APPLE_IOS_LINKER="$xt/clang" \
         /usr/bin/sandbox-exec -f "$build_profile" "$apple/cargo" "$@"
 }
 
@@ -169,31 +169,52 @@ PY
     AXON_PEER_BIN="$cache/target/aarch64-apple-darwin/debug/axon-peer-node" AXON_TEST_TIMEOUT=60 \
         bounded_run "$exe" --test-threads=1 --nocapture
     ;;
-ios)
+ios|ios-device)
+    target=aarch64-apple-ios-sim
+    swift_target=arm64-apple-ios17.0-simulator
+    app=AxonLab
+    if [[ "$1" == ios-device ]]; then
+        target=aarch64-apple-ios
+        swift_target=arm64-apple-ios17.0
+        ios_sdk="$xcode/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk"
+    fi
     if [[ ! -d "$ios_sdk" ]]; then echo 'Installed iOS simulator SDK is required.' >&2; exit 2; fi
-    cargo_apple "$ios_sdk" tree --locked --offline --target aarch64-apple-ios-sim \
+    cargo_apple "$ios_sdk" tree --locked --offline --target "$target" \
         --manifest-path "$manifest" -e normal,build > "$cache/ios-tree.txt"
     out="$cache/mobile-output/AxonLab.app"
     swift_flags=()
-    if [[ "${AXON_DEVICE_UI_TEST:-0}" == 1 ]]; then swift_flags+=(-D AXON_DEVICE_SMOKE); fi
+    if [[ "$1" == ios-device || "${AXON_NEARBY:-0}" == 1 ]]; then
+        app=AxonNearby
+        platform=simulator; if [[ "$1" == ios-device ]]; then platform=iphoneos; fi
+        out="$cache/mobile-output/nearby-$platform/$app.app"
+        swift_flags+=(-D AXON_NEARBY)
+    elif [[ "${AXON_DEVICE_UI_TEST:-0}" == 1 ]]; then swift_flags+=(-D AXON_DEVICE_SMOKE); fi
     cargo_flags=()
-    if [[ "${AXON_SIM_UI_SMOKE:-0}" == 1 ]]; then
+    if [[ "$app" == AxonLab && "${AXON_SIM_UI_SMOKE:-0}" == 1 ]]; then
         out="$cache/mobile-output/ui-smoke/AxonLab.app"
         swift_flags+=(-D AXON_SIM_SMOKE)
         cargo_flags+=(--features sim-interrupt)
     fi
-    cargo_apple "$ios_sdk" build --locked --offline --target aarch64-apple-ios-sim \
+    cargo_apple "$ios_sdk" build --locked --offline --target "$target" \
         --manifest-path "$manifest" --lib ${cargo_flags[@]+"${cargo_flags[@]}"}
     mkdir -p "$out"
-    cp "$src/ios/Info.plist" "$out/Info.plist"
+    if [[ "$app" == AxonNearby ]]; then
+        cp "$src/ios/NearbyInfo.plist" "$out/Info.plist"
+        /usr/libexec/PlistBuddy -c 'Add :UIDeviceFamily array' -c 'Add :UIDeviceFamily:0 integer 1' \
+            -c 'Add :UIDeviceFamily:1 integer 2' "$out/Info.plist"
+        /usr/libexec/PlistBuddy -c 'Add :CFBundleSupportedPlatforms array' "$out/Info.plist"
+        bundle_platform=iPhoneSimulator
+        if [[ "$1" == ios-device ]]; then bundle_platform=iPhoneOS; fi
+        /usr/libexec/PlistBuddy -c "Add :CFBundleSupportedPlatforms:0 string $bundle_platform" "$out/Info.plist"
+    else cp "$src/ios/Info.plist" "$out/Info.plist"; fi
     /usr/bin/env -i HOME="$cache/home" PATH="$xt:/usr/bin:/bin" TMPDIR="$cache/tmp" SDKROOT="$ios_sdk" \
-        /usr/bin/sandbox-exec -f "$build_profile" "$xt/swiftc" -target arm64-apple-ios17.0-simulator \
+        /usr/bin/sandbox-exec -f "$build_profile" "$xt/swiftc" -target "$swift_target" \
         -sdk "$ios_sdk" ${swift_flags[@]+"${swift_flags[@]}"} -module-cache-path "$cache/ios-module-cache" -module-name AxonLab \
-        -import-objc-header "$src/native/axon_lab.h" "$src/ios/NativeLab.swift" "$src/ios/AxonLabApp.swift" "$src/ios/MessengerViews.swift" \
-        "$cache/target/aarch64-apple-ios-sim/debug/libaxon_mobile_lab.a" -o "$out/AxonLab"
+        -import-objc-header "$src/native/axon_lab.h" "$src/ios/NativeLab.swift" "$src/ios/AxonLabApp.swift" "$src/ios/MessengerViews.swift" "$src/ios/Nearby.swift" \
+        "$cache/target/$target/debug/libaxon_mobile_lab.a" -o "$out/$app"
     /usr/bin/plutil -lint "$out/Info.plist"
-    /usr/bin/file "$out/AxonLab"
-    "$xt/vtool" -show-build "$out/AxonLab"
+    /usr/bin/file "$out/$app"
+    "$xt/vtool" -show-build "$out/$app"
     ;;
 android)
     for prerequisite in "$android_rust/rustc" "$ndk/bin/aarch64-linux-android24-clang" "$jdk/bin/javac" \
@@ -219,13 +240,14 @@ android)
     run_build "$ndk/bin/llvm-nm" -D --defined-only "$out/apk/lib/arm64-v8a/libaxon_lab.so" \
         | /usr/bin/grep Java_dev_axon_lab_NativeLab_snapshotSession
     run_build "$jdk/bin/javac" --release 8 -classpath "$android_jar" -d "$out/classes" \
-        "$src/android/src/dev/axon/lab/NativeLab.java" "$src/android/src/dev/axon/lab/AxonArt.java" "$src/android/src/dev/axon/lab/MainActivity.java"
+        "$src/android/src/dev/axon/lab/NativeLab.java" "$src/android/src/dev/axon/lab/AxonArt.java" "$src/android/src/dev/axon/lab/MainActivity.java" "$src/android/src/dev/axon/lab/NearbyActivity.java"
     run_build "$bt/d8" --min-api 24 --lib "$android_jar" --output "$out/apk" \
         "$out/classes/dev/axon/lab/"*.class
     manifest_file="$src/android/AndroidManifest.xml"
+    if [[ "${AXON_NEARBY:-0}" == 1 ]]; then manifest_file="$src/android/NearbyManifest.xml"; fi
     if [[ "${AXON_DEVICE_UI_TEST:-0}" == 1 ]]; then
+        /usr/bin/sed 's/<application /<application android:debuggable="true" /' "$manifest_file" > "$out/debug-AndroidManifest.xml"
         manifest_file="$out/debug-AndroidManifest.xml"
-        /usr/bin/sed 's/<application /<application android:debuggable="true" /' "$src/android/AndroidManifest.xml" > "$manifest_file"
     fi
     run_build "$bt/aapt2" link -I "$android_jar" --manifest "$manifest_file" \
         -o "$out/AxonLab-unsigned.apk"
@@ -236,5 +258,5 @@ android)
     /usr/bin/file "$out/apk/lib/arm64-v8a/libaxon_lab.so"
     printf 'Unsigned APK: %s\n' "$out/AxonLab-aligned-unsigned.apk"
     ;;
-*) echo "usage: bash $0 {smoke|host|model|multiproc|ios|android}" >&2; exit 2;;
+*) echo "usage: bash $0 {smoke|host|model|multiproc|ios|ios-device|android}" >&2; exit 2;;
 esac

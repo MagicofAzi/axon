@@ -344,6 +344,64 @@ impl Journal {
         Ok(journal)
     }
 
+    /// Identity and conversations live in separate slots. No remote key is ever provisioned.
+    fn nearby_identity_slot(root: &Path) -> Result<Self, Failure> {
+        ensure_dir(root)?;
+        let dir = root.join("identity");
+        ensure_dir(&dir)?;
+        let slot = FileSlot::claim(&dir)?;
+        if let Some(bytes) = slot.read()? {
+            let result = Self::decode(slot, &bytes)?;
+            if result.pin != result.identity_hash()
+                || !result.state.order.is_empty()
+                || result.state.inbox.count() != 0
+            {
+                return Err(Failure::Storage);
+            }
+            return Ok(result);
+        }
+        let key = secret()?;
+        let result = Self {
+            pin: identity(&key),
+            file: Some(slot),
+            key,
+            state: State::default(),
+        };
+        result.save(&result.state, |_| Ok(()))?;
+        Ok(result)
+    }
+
+    pub(crate) fn nearby_identity(root: &Path) -> Result<IdentityHash, Failure> {
+        Ok(Self::nearby_identity_slot(root)?.identity_hash())
+    }
+
+    pub(crate) fn nearby_peer(root: &Path, pin: IdentityHash) -> Result<Self, Failure> {
+        let own = Self::nearby_identity_slot(root)?;
+        if own.identity_hash() == pin {
+            return Err(Failure::Invalid);
+        }
+        let key = own.key();
+        drop(own);
+        let folder = root.join(crate::peer_node::hex_encode(pin.as_bytes()));
+        ensure_dir(&folder)?;
+        let slot = FileSlot::claim(&folder)?;
+        if let Some(bytes) = slot.read()? {
+            let result = Self::decode(slot, &bytes)?;
+            if result.pin != pin || result.key.as_slice() != key.as_slice() {
+                return Err(Failure::Storage);
+            }
+            return Ok(result);
+        }
+        let result = Self {
+            file: Some(slot),
+            key,
+            pin,
+            state: State::default(),
+        };
+        result.save(&result.state, |_| Ok(()))?;
+        Ok(result)
+    }
+
     fn new_pair(a: Option<FileSlot>, b: Option<FileSlot>) -> Result<[Self; 2], Failure> {
         let ka = secret()?;
         let kb = secret()?;

@@ -13,6 +13,8 @@ struct AxonLabApp: App {
         WindowGroup("Axon Preview") { MessengerShell().frame(width: 402, height: 874) }
             .windowStyle(.hiddenTitleBar)
             .windowResizability(.contentSize)
+        #elseif AXON_NEARBY
+        WindowGroup { NearbyShell() }
         #else
         WindowGroup { MessengerShell() }
         #endif

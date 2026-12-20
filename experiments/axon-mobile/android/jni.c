@@ -106,3 +106,48 @@ JNIEXPORT jint JNICALL Java_dev_axon_lab_NativeLab_snapshotPeer(
     if (count > 0) (*env)->SetByteArrayRegion(env, output, 0, (jsize)count, (const jbyte *)packet);
     return count;
 }
+
+JNIEXPORT jbyteArray JNICALL Java_dev_axon_lab_NativeLab_nearbyIdentity(
+        JNIEnv *env, jclass klass, jbyteArray path) {
+    (void)klass;
+    if (path == NULL) return NULL;
+    jsize len = (*env)->GetArrayLength(env, path);
+    if (len < 1 || len > 4096) return NULL;
+    uint8_t bytes[4096], public_id[16];
+    (*env)->GetByteArrayRegion(env, path, 0, len, (jbyte *)bytes);
+    if ((*env)->ExceptionCheck(env) || axon_nearby_identity(bytes, (size_t)len, public_id) != 16) return NULL;
+    jbyteArray out = (*env)->NewByteArray(env, 16);
+    if (out != NULL) (*env)->SetByteArrayRegion(env, out, 0, 16, (jbyte *)public_id);
+    return out;
+}
+
+JNIEXPORT jlong JNICALL Java_dev_axon_lab_NativeLab_nearbyOpen(
+        JNIEnv *env, jclass klass, jbyteArray path, jbyteArray peer, jint local, jint remote, jint prefix) {
+    (void)klass;
+    if (path == NULL || peer == NULL || (*env)->GetArrayLength(env, peer) != 16 || prefix < 8 || prefix > 30) return 0;
+    jsize len = (*env)->GetArrayLength(env, path);
+    if (len < 1 || len > 4096) return 0;
+    uint8_t bytes[4096], public_id[16];
+    (*env)->GetByteArrayRegion(env, path, 0, len, (jbyte *)bytes);
+    if ((*env)->ExceptionCheck(env)) return 0;
+    (*env)->GetByteArrayRegion(env, peer, 0, 16, (jbyte *)public_id);
+    if ((*env)->ExceptionCheck(env)) return 0;
+    return (jlong)(intptr_t)axon_nearby_open(bytes, (size_t)len, public_id, (uint32_t)local, (uint32_t)remote, (uint8_t)prefix);
+}
+
+JNIEXPORT jint JNICALL Java_dev_axon_lab_NativeLab_nearbyHistory(
+        JNIEnv *env, jclass klass, jbyteArray path, jbyteArray peer, jbyteArray out) {
+    (void)klass;
+    if (path == NULL || peer == NULL || out == NULL || (*env)->GetArrayLength(env, peer) != 16
+        || (*env)->GetArrayLength(env, out) < AXON_SESSION_SNAPSHOT_CAP) return -1;
+    jsize len = (*env)->GetArrayLength(env, path);
+    if (len < 1 || len > 4096) return -1;
+    uint8_t bytes[4096], public_id[16], packet[AXON_SESSION_SNAPSHOT_CAP];
+    (*env)->GetByteArrayRegion(env, path, 0, len, (jbyte *)bytes);
+    if ((*env)->ExceptionCheck(env)) return -4;
+    (*env)->GetByteArrayRegion(env, peer, 0, 16, (jbyte *)public_id);
+    if ((*env)->ExceptionCheck(env)) return -4;
+    jint n = axon_nearby_history(bytes, (size_t)len, public_id, packet, sizeof packet);
+    if (n > 0) (*env)->SetByteArrayRegion(env, out, 0, n, (const jbyte *)packet);
+    return n;
+}

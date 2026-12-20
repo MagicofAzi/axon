@@ -25,7 +25,7 @@ fn code(error: PeerError) -> i32 {
 }
 
 // Identical row encoding to Local chat. Outgoing "admitted" means a validated application receipt.
-fn snapshot(status: PeerStatus) -> Option<Vec<u8>> {
+pub(crate) fn snapshot(status: PeerStatus) -> Option<Vec<u8>> {
     let mut out = vec![
         u8::from(status.online),
         status.inbox.len() as u8,

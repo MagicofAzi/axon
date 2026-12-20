@@ -42,4 +42,8 @@ AxonPeerHandle *axon_peer_open(const uint8_t *path, size_t len, uint8_t server, 
 void axon_peer_close(AxonPeerHandle *handle);
 int32_t axon_peer_command(const AxonPeerHandle *handle, uint8_t op, uint8_t id, const uint8_t *text, size_t len);
 int32_t axon_peer_snapshot(const AxonPeerHandle *handle, uint8_t *out, size_t cap);
+// Foreground DNS-SD variant. Addresses are numeric IPv4 in network byte order.
+int32_t axon_nearby_identity(const uint8_t *path, size_t len, uint8_t *out);
+AxonPeerHandle *axon_nearby_open(const uint8_t *path, size_t len, const uint8_t *peer, uint32_t local, uint32_t remote, uint8_t prefix);
+int32_t axon_nearby_history(const uint8_t *path, size_t len, const uint8_t *peer, uint8_t *out, size_t cap);
 #endif
