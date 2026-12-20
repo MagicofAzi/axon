@@ -1,0 +1,19 @@
+[package]
+name = "prns-loopback-smoke"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.96"
+publish = false
+autoexamples = false
+autotests = false
+
+[workspace]
+resolver = "3"
+
+[[bin]]
+name = "prns-loopback-smoke"
+path = "../../personal-rns/examples/node_basics.rs"
+
+[dependencies]
+personal-rns = { path = "../../personal-rns", default-features = false, features = ["tokio-host", "tcp"] }
+tokio = { version = "=1.52.3", default-features = false, features = ["rt-multi-thread", "macros", "time", "sync"] }

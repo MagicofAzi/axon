@@ -1,0 +1,27 @@
+[package]
+name = "axon-mobile-lab"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.96"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[features]
+device-smoke = [] # debug APK fixture only
+sim-interrupt = [] # disposable simulator: park at commit boundary for true process termination
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[[bin]]
+name = "axon-peer-node"
+path = "src/bin/axon_peer.rs"
+
+[dependencies]
+personal-rns = { path = "../../../personal-rns", default-features = false, features = ["tokio-host", "tcp"] }
+tokio = { version = "=1.52.3", default-features = false, features = ["rt", "macros", "time", "sync"] }
+
+[dev-dependencies]
+prns-runtime = { version = "=0.3.8", path = "../../../prns-runtime/core", default-features = false }

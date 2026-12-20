@@ -1,0 +1,11 @@
+/scratch/
+**/target/
+*.apk
+*.app/
+*.keystore
+*.jks
+*.p12
+session.axon
+session.next
+.env
+.DS_Store
