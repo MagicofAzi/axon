@@ -2,6 +2,8 @@
 
 Axon is a messenger built on PRNS, a Rust implementation of Reticulum. Try the four-person room on one Mac or discover another device for a direct conversation. Receipts report what an app saved. They do not tell you whether anyone read it.
 
+[Download the 69-second captioned walkthrough (MP4)](https://raw.githubusercontent.com/MagicofAzi/axon/main/docs/Axon-walkthrough.mp4) to see Bluetooth discovery, a reply with Wi-Fi off and a room guest catching up after a disconnect. The video uses captures from the emulator and simulator tests below.
+
 ## Axon Room · Four participants without shared Wi-Fi
 
 The Mac hosts the room and participates in it. Each of the three guests has its own identity, journal and PRNS connection. The iPhone Simulator uses loopback. Android uses a device-specific ADB reverse tunnel. An attached Android phone can take the fourth seat over USB. The Mac can read the conversation and must stay running.
