@@ -311,6 +311,7 @@ pub mod peer_node;
 mod journal;
 mod ble;
 mod nearby;
+pub mod room;
 mod session;
 
 mod mobile_peer;

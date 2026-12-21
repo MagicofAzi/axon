@@ -19,6 +19,10 @@ crate-type = ["rlib", "staticlib"]
 name = "axon-peer-node"
 path = "src/bin/axon_peer.rs"
 
+[[bin]]
+name = "axon-room-node"
+path = "src/bin/axon_room.rs"
+
 [dependencies]
 personal-rns = { path = "../../../personal-rns", default-features = false, features = ["tokio-host", "tcp"] }
 tokio = { version = "=1.52.3", default-features = false, features = ["rt", "macros", "time", "sync"] }

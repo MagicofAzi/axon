@@ -191,3 +191,19 @@ JNIEXPORT jint JNICALL Java_dev_axon_lab_BleNative_send(JNIEnv *e,jclass c,jlong
     return n<0||retry<0||retry>32?-1:axon_ble_send(ble(p),n?bytes:NULL,(size_t)n,(uint8_t)retry);
 }
 JNIEXPORT jint JNICALL Java_dev_axon_lab_BleNative_result(JNIEnv *e,jclass c,jlong p) { (void)e;(void)c;return axon_ble_result(ble(p)); }
+
+JNIEXPORT jlong JNICALL Java_dev_axon_lab_RoomActivity_openRoom(JNIEnv *e,jclass c,jbyteArray file,jint part) {
+    (void)c;uint8_t path[4096];int n=take_bytes(e,file,path,sizeof path);
+    return n<1||part<0||part>3?0:(jlong)(intptr_t)axon_room_open(path,(size_t)n,(uint8_t)part);
+}
+JNIEXPORT void JNICALL Java_dev_axon_lab_RoomActivity_closeRoom(JNIEnv *e,jclass c,jlong r) { (void)e;(void)c;axon_room_close((AxonRoom *)(intptr_t)r); }
+JNIEXPORT jint JNICALL Java_dev_axon_lab_RoomActivity_sendRoom(JNIEnv *e,jclass c,jlong r,jbyteArray text) {
+    (void)c;uint8_t bytes[125];int n=take_bytes(e,text,bytes,sizeof bytes);
+    return n<1?-1:axon_room_send((const AxonRoom *)(intptr_t)r,bytes,(size_t)n);
+}
+JNIEXPORT jint JNICALL Java_dev_axon_lab_RoomActivity_viewRoom(JNIEnv *e,jclass c,jlong r,jbyteArray out) {
+    (void)c;uint8_t bytes[9000];if(out==NULL||(*e)->GetArrayLength(e,out)<(jsize)sizeof bytes)return -1;
+    int n=axon_room_view((const AxonRoom *)(intptr_t)r,bytes,sizeof bytes);
+    if(n>0)(*e)->SetByteArrayRegion(e,out,0,n,(jbyte *)bytes);
+    return n;
+}

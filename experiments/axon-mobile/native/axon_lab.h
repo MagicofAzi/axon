@@ -57,4 +57,9 @@ int32_t axon_ble_phase(AxonBlePort *p, uint8_t *remote16_or_null);
 int32_t axon_ble_snapshot(AxonBlePort *p, uint8_t *out, size_t cap);
 int32_t axon_ble_send(AxonBlePort *p, const uint8_t *text, size_t len, uint8_t retry_id);
 int32_t axon_ble_result(AxonBlePort *p);
+typedef struct AxonRoom AxonRoom;
+AxonRoom *axon_room_open(const uint8_t *path, size_t len, uint8_t participant);
+void axon_room_close(AxonRoom *room);
+int32_t axon_room_send(const AxonRoom *room, const uint8_t *text, size_t len);
+int32_t axon_room_view(const AxonRoom *room, uint8_t *out, size_t cap);
 #endif

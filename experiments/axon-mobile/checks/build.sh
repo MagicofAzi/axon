@@ -183,7 +183,11 @@ ios|ios-device)
         --manifest-path "$manifest" -e normal,build > "$cache/ios-tree.txt"
     out="$cache/mobile-output/AxonLab.app"
     swift_flags=()
-    if [[ "${AXON_BLUETOOTH:-0}" == 1 ]]; then
+    if [[ "${AXON_ROOM:-0}" == 1 ]]; then
+        if [[ "$1" == ios-device ]]; then echo 'Room demo uses the simulator only.' >&2; exit 2; fi
+        app=AxonRoom; out="$cache/mobile-output/room-simulator/$app.app"
+        swift_flags+=(-D AXON_ROOM -D AXON_ROOM_QA)
+    elif [[ "${AXON_BLUETOOTH:-0}" == 1 ]]; then
         app=AxonBluetooth
         platform=simulator; if [[ "$1" == ios-device ]]; then platform=iphoneos; fi
         out="$cache/mobile-output/bluetooth-$platform/$app.app"
@@ -204,7 +208,7 @@ ios|ios-device)
         --manifest-path "$manifest" --lib ${cargo_flags[@]+"${cargo_flags[@]}"}
     mkdir -p "$out"
     if [[ "$app" != AxonLab ]]; then
-        info=NearbyInfo.plist; if [[ "$app" == AxonBluetooth ]]; then info=BluetoothInfo.plist; fi
+        info=NearbyInfo.plist; if [[ "$app" == AxonBluetooth ]]; then info=BluetoothInfo.plist; elif [[ "$app" == AxonRoom ]]; then info=RoomInfo.plist; fi
         cp "$src/ios/$info" "$out/Info.plist"
         /usr/libexec/PlistBuddy -c 'Add :UIDeviceFamily array' -c 'Add :UIDeviceFamily:0 integer 1' \
             -c 'Add :UIDeviceFamily:1 integer 2' "$out/Info.plist"
@@ -216,12 +220,35 @@ ios|ios-device)
     /usr/bin/env -i HOME="$cache/home" PATH="$xt:/usr/bin:/bin" TMPDIR="$cache/tmp" SDKROOT="$ios_sdk" \
         /usr/bin/sandbox-exec -f "$build_profile" "$xt/swiftc" -target "$swift_target" \
         -sdk "$ios_sdk" ${swift_flags[@]+"${swift_flags[@]}"} -module-cache-path "$cache/ios-module-cache" -module-name AxonLab \
-        -import-objc-header "$src/native/axon_lab.h" "$src/ios/NativeLab.swift" "$src/ios/AxonLabApp.swift" "$src/ios/MessengerViews.swift" "$src/ios/Nearby.swift" "$src/ios/Bluetooth.swift" \
+        -import-objc-header "$src/native/axon_lab.h" "$src/ios/NativeLab.swift" "$src/ios/AxonLabApp.swift" "$src/ios/MessengerViews.swift" "$src/ios/Nearby.swift" "$src/ios/Bluetooth.swift" "$src/ios/Room.swift" \
         "$cache/target/$target/debug/libaxon_mobile_lab.a" -o "$out/$app"
     /usr/bin/plutil -lint "$out/Info.plist"
     /usr/bin/file "$out/$app"
     "$xt/vtool" -show-build "$out/$app"
     ;;
+room-mac|bluetooth-mac)
+    app=AxonRoom; flags=(-D AXON_ROOM -D AXON_ROOM_QA); ident=dev.axon.room
+    if [[ "$1" == bluetooth-mac ]]; then app=AxonBluetoothMac; flags=(-D AXON_BLUETOOTH); ident=dev.axon.bluetooth.mac; fi
+    cargo_apple "$mac_sdk" build --locked --offline --target aarch64-apple-darwin --manifest-path "$manifest" --lib --bin axon-room-node
+    out="$cache/mobile-output/$app.app/Contents"; mkdir -p "$out/MacOS"
+    info="$src/ios/RoomInfo.plist"; if [[ "$1" == bluetooth-mac ]]; then info="$src/ios/BluetoothInfo.plist"; fi
+    cp "$info" "$out/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable $app" -c "Set :CFBundleIdentifier $ident" \
+        -c 'Delete :MinimumOSVersion' -c 'Add :LSMinimumSystemVersion string 15.0' "$out/Info.plist"
+    /usr/bin/env -i HOME="$cache/home" PATH="$xt:/usr/bin:/bin" TMPDIR="$cache/tmp" SDKROOT="$mac_sdk" \
+        /usr/bin/sandbox-exec -f "$build_profile" "$xt/swiftc" -target arm64-apple-macos15.0 \
+        -sdk "$mac_sdk" "${flags[@]}" -module-cache-path "$cache/mac-module-cache" -module-name "$app" \
+        -import-objc-header "$src/native/axon_lab.h" "$src/ios/NativeLab.swift" "$src/ios/AxonLabApp.swift" \
+        "$src/ios/MessengerViews.swift" "$src/ios/Room.swift" "$src/ios/Bluetooth.swift" \
+        "$cache/target/aarch64-apple-darwin/debug/libaxon_mobile_lab.a" -o "$out/MacOS/$app"
+    plutil -lint "$out/Info.plist"
+    if [[ "$1" == bluetooth-mac ]]; then
+        /usr/bin/codesign --force --sign - "$out/.."
+        /usr/bin/codesign --verify --strict "$out/.."
+    fi
+    printf 'Mac app: %s\n' "$cache/mobile-output/$app.app"
+    ;;
+
 android)
     for prerequisite in "$android_rust/rustc" "$ndk/bin/aarch64-linux-android24-clang" "$jdk/bin/javac" \
         "$bt/aapt2" "$bt/d8" "$android_jar"; do
@@ -246,12 +273,13 @@ android)
     run_build "$ndk/bin/llvm-nm" -D --defined-only "$out/apk/lib/arm64-v8a/libaxon_lab.so" \
         | /usr/bin/grep Java_dev_axon_lab_NativeLab_snapshotSession
     run_build "$jdk/bin/javac" --release 8 -classpath "$android_jar" -d "$out/classes" \
-        "$src/android/src/dev/axon/lab/NativeLab.java" "$src/android/src/dev/axon/lab/AxonArt.java" "$src/android/src/dev/axon/lab/MainActivity.java" "$src/android/src/dev/axon/lab/NearbyActivity.java" "$src/android/src/dev/axon/lab/BleNative.java" "$src/android/src/dev/axon/lab/BluetoothActivity.java"
+        "$src/android/src/dev/axon/lab/NativeLab.java" "$src/android/src/dev/axon/lab/AxonArt.java" "$src/android/src/dev/axon/lab/MainActivity.java" "$src/android/src/dev/axon/lab/NearbyActivity.java" "$src/android/src/dev/axon/lab/BleNative.java" "$src/android/src/dev/axon/lab/BluetoothActivity.java" "$src/android/src/dev/axon/lab/RoomActivity.java"
     run_build "$bt/d8" --min-api 24 --lib "$android_jar" --output "$out/apk" \
         "$out/classes/dev/axon/lab/"*.class
     manifest_file="$src/android/AndroidManifest.xml"
     if [[ "${AXON_NEARBY:-0}" == 1 ]]; then manifest_file="$src/android/NearbyManifest.xml"; fi
     if [[ "${AXON_BLUETOOTH:-0}" == 1 ]]; then manifest_file="$src/android/BluetoothManifest.xml"; fi
+    if [[ "${AXON_ROOM:-0}" == 1 ]]; then manifest_file="$src/android/RoomManifest.xml"; fi
     if [[ "${AXON_DEVICE_UI_TEST:-0}" == 1 ]]; then
         /usr/bin/sed 's/<application /<application android:debuggable="true" /' "$manifest_file" > "$out/debug-AndroidManifest.xml"
         manifest_file="$out/debug-AndroidManifest.xml"
@@ -265,5 +293,5 @@ android)
     /usr/bin/file "$out/apk/lib/arm64-v8a/libaxon_lab.so"
     printf 'Unsigned APK: %s\n' "$out/AxonLab-aligned-unsigned.apk"
     ;;
-*) echo "usage: bash $0 {smoke|host|model|multiproc|ios|ios-device|android}" >&2; exit 2;;
+*) echo "usage: bash $0 {smoke|host|model|multiproc|ios|ios-device|room-mac|bluetooth-mac|android}" >&2; exit 2;;
 esac

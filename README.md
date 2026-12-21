@@ -1,10 +1,22 @@
 # Axon
 
-Axon is a two-device messenger built on PRNS, the Rust implementation of Reticulum. **Received by peer** means the other app saved the message. The recipient may still be away.
+Axon is a messenger built on PRNS, a Rust implementation of Reticulum. Try the four-person room on one Mac or discover another device for a direct conversation. Receipts report what an app saved. They do not tell you whether anyone read it.
+
+## Axon Room · Four participants without shared Wi-Fi
+
+The Mac hosts the room and participates in it. Each of the three guests has its own identity, journal and PRNS connection. The iPhone Simulator uses loopback. Android uses a device-specific ADB reverse tunnel. An attached Android phone can take the fourth seat over USB. The Mac can read the conversation and must stay running.
+
+| Mac host | iPhone Simulator | Pixel emulator | Second Android emulator |
+| --- | --- | --- | --- |
+| <img src="docs/room/Mac.png" alt="Host shows all five messages saved by all three guests" width="250"> | <img src="docs/room/iPhone-Simulator.png" alt="The iPhone guest sees a message from everyone" width="165"> | <img src="docs/room/Pixel.png" alt="The Pixel guest sees the same four messages" width="165"> | <img src="docs/room/Android-reconnected.png" alt="The reconnected Android receives the missed message" width="165"> |
+
+In this run each participant sent one message. The Pixel sent a fifth while the second Android emulator was offline. The returning guest caught up without a repeated row. The Mac recorded all 15 guest saves. **Accepted by Mac host** confirms that the host accepted the message. **Saved by 3/3 guests** confirms that the three guests also saved it.
+
+The demo uses a preconfigured roster with up to 32 room messages of 125 UTF-8 bytes each. Keep generated identities and journals private. See the [room protocol, setup and checks](experiments/axon-mobile/ROOM.md). The separate [Mac Bluetooth companion](experiments/axon-mobile/MAC-BLUETOOTH.md) supports the two-peer flow below.
 
 ## Axon Bluetooth · Discover and chat with Wi-Fi off
 
-Keep both apps open. On the iPhone, tap **Make discoverable**. On Android, tap **Find devices** and open the nearby device. Compare each peer code against the other screen’s own code. When both match, tap **Connect** on both screens. Android can also take the discoverable role for a two-Android demo.
+Keep both apps open. On the iPhone or Mac, tap **Make discoverable**. On Android, tap **Find devices** and open the nearby device. Compare each peer code against the other screen’s own code. When both match, tap **Connect** on both screens. Android can also take the discoverable role for a two-Android demo.
 
 | Bluetooth scan | Code check | Android sending | Android replying |
 | --- | --- | --- | --- |

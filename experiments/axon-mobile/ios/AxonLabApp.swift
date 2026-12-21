@@ -5,11 +5,19 @@ import AppKit
 
 @main
 struct AxonLabApp: App {
-    #if os(macOS)
+    #if os(macOS) && !AXON_ROOM && !AXON_BLUETOOTH
     @NSApplicationDelegateAdaptor(HostDelegate.self) private var hostDelegate
     #endif
     var body: some Scene {
+        #if AXON_ROOM
         #if os(macOS)
+        WindowGroup("Axon Room") { RoomShell().frame(minWidth:465,minHeight:650) }.defaultSize(width:500,height:720)
+        #else
+        WindowGroup { RoomShell() }
+        #endif
+        #elseif os(macOS) && AXON_BLUETOOTH
+        WindowGroup("Axon Bluetooth") { BluetoothShell().frame(minWidth:430,minHeight:640) }.defaultSize(width:460,height:720)
+        #elseif os(macOS)
         WindowGroup("Axon Preview") { MessengerShell().frame(width: 402, height: 874) }
             .windowStyle(.hiddenTitleBar)
             .windowResizability(.contentSize)

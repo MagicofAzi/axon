@@ -1,8 +1,12 @@
-#if os(iOS) && AXON_BLUETOOTH
+#if (os(iOS) || os(macOS)) && AXON_BLUETOOTH
 import CoreBluetooth
 import Foundation
 import SwiftUI
+#if os(iOS)
 import UIKit
+#else
+import AppKit
+#endif
 
 @MainActor private final class BluetoothModel: NSObject, ObservableObject, @preconcurrency CBPeripheralManagerDelegate {
     private let serviceID = CBUUID(string:"7849CB32-E98C-4BC8-B2E2-B7F42A721701")
@@ -19,6 +23,11 @@ import UIKit
     @Published var draft = ""
     @Published var busy = false
     @Published var confirmForget = false
+    #if os(macOS)
+    let noRadio = ProcessInfo.processInfo.arguments.contains("--bluetooth-no-radio")
+    #else
+    let noRadio = false
+    #endif
     private var visible = false
     private var enabled = false
     private var manager: CBPeripheralManager?
@@ -37,6 +46,13 @@ import UIKit
 
     override init() {
         var dir = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("Bluetooth",isDirectory:true)
+        #if os(macOS)
+        if ProcessInfo.processInfo.arguments.contains("--bluetooth-no-radio"), let qa=ProcessInfo.processInfo.environment["AXON_BLUETOOTH_MAC_QA_ROOT"] {
+            dir=URL(fileURLWithPath:qa,isDirectory:true)
+        }else{
+            dir=FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("dev.axon.bluetooth.mac",isDirectory:true)
+        }
+        #endif
         do {
             try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
             var flags = URLResourceValues(); flags.isExcludedFromBackup = true; try dir.setResourceValues(flags)
@@ -52,7 +68,8 @@ import UIKit
             let n = path.withUnsafeBufferPointer { p in raw.withUnsafeBufferPointer { k in buf.withUnsafeMutableBufferPointer { axon_nearby_history(p.baseAddress,p.count,k.baseAddress,$0.baseAddress,$0.count) } } }
             if n > 0 && n <= buf.count { snapshot = SessionSnapshot(Array(buf.prefix(Int(n)))) }
         }
-        enabled = defaults.bool(forKey:"bluetoothDiscoverable")
+        enabled = !noRadio && defaults.bool(forKey:"bluetoothDiscoverable")
+        if noRadio { status="Bluetooth is disabled for this offline build check." }
     }
     private func raw(_ s:String) -> [UInt8]? {
         let c = Array(s.utf8); guard c.count == 32 else { return nil }
@@ -69,9 +86,10 @@ import UIKit
         visible=true
         if enabled { start() }
     }
-    func discover() { enabled=true; defaults.set(true,forKey:"bluetoothDiscoverable"); error=nil; start() }
+    func discover() { guard !noRadio else { return };enabled=true; defaults.set(true,forKey:"bluetoothDiscoverable"); error=nil; start() }
     func stopDiscoverable() { enabled=false; defaults.set(false,forKey:"bluetoothDiscoverable"); stop(); status="Bluetooth discovery is off." }
     private func start() {
+        guard !noRadio else { return }
         #if targetEnvironment(simulator)
         status = "Bluetooth discovery is disabled in this simulator."
         #else
@@ -226,10 +244,25 @@ struct BluetoothShell: View {
         }.preferredColorScheme(.light).tint(blue)
         .onChange(of:scene,initial:true){_,phase in model.scene(phase)}
         .task { while !Task.isCancelled { do { try await Task.sleep(for:.milliseconds(22)) } catch { break };model.tick() } }
+        #if os(macOS)
+        .task { await macOfflineCapture() }
+        #endif
         .confirmationDialog("Forget this connection?",isPresented:$model.confirmForget,titleVisibility:.visible) {
             Button("Forget",role:.destructive){model.forget()};Button("Cancel",role:.cancel){}
         } message:{Text("Axon will stop reconnecting. To reconnect, approve the device again. History stays on this device.")}
     }
+    #if os(macOS)
+    private func macOfflineCapture() async {
+        guard model.noRadio,let arg=ProcessInfo.processInfo.arguments.first(where:{$0.hasPrefix("--capture=")}) else{return}
+        try? await Task.sleep(for:.milliseconds(500))
+        if let view=NSApp.windows.first(where:{$0.isVisible})?.contentView,let rep=view.bitmapImageRepForCachingDisplay(in:view.bounds){
+            view.cacheDisplay(in:view.bounds,to:rep)
+            try? rep.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:String(arg.dropFirst(10))))
+            print("AXON_BLUETOOTH_MAC radio-disabled native view captured")
+            fflush(stdout)
+        }
+    }
+    #endif
     private func tab(_ title:String,_ icon:String,_ page:Int)->some View {
         Button { model.page=page } label: { Label(title,systemImage:icon).frame(maxWidth:.infinity,minHeight:44).foregroundStyle(model.page==page ? blue : .secondary) }.buttonStyle(.plain)
     }
@@ -274,13 +307,19 @@ struct BluetoothShell: View {
                 } else { Text("Waiting for the other person to approve…").foregroundStyle(.secondary) }
             } else if model.phase==3 { Text("Verifying the selected peer with PRNS…") }
             else if !model.online { Text(model.status).foregroundStyle(.secondary) }
-            if model.phase==0 {
+            if model.phase==0 && !model.noRadio {
+                #if os(macOS)
+                Text("Make this Mac discoverable. On Android, choose Find devices.").font(.subheadline).foregroundStyle(.secondary)
+                #else
                 Text("Make this iPhone discoverable. On Android, choose Find devices.").font(.subheadline).foregroundStyle(.secondary)
+                #endif
                 Button("Make discoverable"){model.discover()}.buttonStyle(.borderedProminent)
             }
             if model.saved != nil { Button("Forget connection",role:.destructive){model.confirmForget=true}.font(.footnote) }
-            Button("Stop Bluetooth discovery"){model.stopDiscoverable()}.font(.footnote)
+            if !model.noRadio { Button("Stop Bluetooth discovery"){model.stopDiscoverable()}.font(.footnote) }
+            #if os(iOS)
             if model.status.contains("permission"),let url=URL(string:UIApplication.openSettingsURLString) { Link("Open Settings",destination:url) }
+            #endif
             #endif
             if let own=model.own {Text("This device: \(own.prefix(8))").font(.footnote).foregroundStyle(.secondary)}
         }
